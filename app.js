@@ -348,7 +348,8 @@ function openBook(b, n) {
 /** Người dùng chuyển sang chương thứ i: ghi lại chỗ dở của chương đang nghe rồi mới chuyển. */
 function jump(i, start, autoplay = !audio.paused) {
   const b = P.book, old = chapter();
-  if (i !== P.index && !(b.listens[old.n]?.d && position() === 0)) mark(b, old.n, position());
+  // Chương đã nghe hết mà chưa nghe lại (đang ở đầu, hoặc vừa phát xong chương cuối) thì giữ "đã nghe hết".
+  if (i !== P.index && !(b.listens[old.n]?.d && (position() === 0 || audio.ended))) mark(b, old.n, position());
   load(i, start, autoplay);
   saveProgress(b);
 }
