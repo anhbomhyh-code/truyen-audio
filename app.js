@@ -551,7 +551,9 @@ function renderLib() {
   if (!books.length) {
     $('v-lib').innerHTML = `${hint}<div class="empty"><h2>Chưa có truyện nào</h2>
       Trên máy tính, mở Truyện Audio, tạo audio rồi bấm “Đóng gói cho điện thoại”.
-      Tải file zip về máy này (ví dụ qua Google Drive), rồi bấm “Thêm truyện”.</div>`;
+      Tải file zip về máy này (ví dụ qua Google Drive), rồi bấm “Thêm truyện”.
+      <p>Muốn nghe thử trước? Có sẵn một truyện mẫu 5 chương ngắn (0,6 MB).</p>
+      <button class="btn fill" data-act="sample">Tải truyện thử</button></div>`;
     return;
   }
   $('v-lib').innerHTML = hint + books.map(cardHtml).join('');
@@ -765,6 +767,18 @@ const ui = {
     if (b) await deleteBook(b);
   },
   close: () => $('sheet').close(),
+  async sample() {
+    toast('Đang tải truyện thử…', 0);
+    let blob;
+    try {
+      const r = await fetch('truyen-thu.zip');
+      if (!r.ok) throw new Error(r.status);
+      blob = await r.blob();
+    } catch {
+      return toast('Không tải được truyện thử. Kiểm tra mạng rồi thử lại.', 8000);
+    }
+    await addZips([new File([blob], 'truyen-thu.zip')]);
+  },
 };
 
 document.addEventListener('click', (e) => {
@@ -791,9 +805,7 @@ $('seek').addEventListener('change', () => {
   seek((Number($('seek').value) / 1000) * duration());
 });
 
-$('pick').addEventListener('change', async (e) => {
-  const files = [...e.target.files];
-  e.target.value = '';
+async function addZips(files) {
   for (const file of files) {
     toast('Đang thêm truyện…', 0);
     try {
@@ -804,6 +816,12 @@ $('pick').addEventListener('change', async (e) => {
       toast(`Không thêm được truyện: ${err.message}`, 8000);
     }
   }
+}
+
+$('pick').addEventListener('change', (e) => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  addZips(files);
 });
 
 for (const el of document.querySelectorAll('[data-icon]')) el.innerHTML = icon(el.dataset.icon);
