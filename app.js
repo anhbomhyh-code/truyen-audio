@@ -178,7 +178,12 @@ async function importZip(file, onProgress) {
   try {
     entries = await readZip(file);
   } catch (e) {
-    throw fail(e.message === 'zip64' ? 'File zip lớn hơn 4 GB, app chưa đọc được.' : 'File này không phải file zip đọc được.');
+    if (e.message === 'zip64') throw fail('File zip lớn hơn 4 GB, app chưa đọc được.');
+    const mb = (file.size / 1e6).toFixed(1);
+    // Lỗi của readZip: nội dung không phải zip. Lỗi khác: trình duyệt không đọc được file (hay gặp khi chọn thẳng từ Drive).
+    throw fail(['not a zip', 'bad zip'].includes(e.message)
+      ? `File này không phải file zip đọc được (máy này thấy file nặng ${mb} MB). Có thể file chưa tải xong về máy.`
+      : `Máy này không đọc được file (${e.name}). Lưu file vào máy trước rồi chọn lại.`);
   }
   // Chỉ lấy tên file, bỏ thư mục bên trong zip.
   const byName = new Map(entries.map((e) => [e.name.split('/').pop(), e]));
@@ -197,17 +202,19 @@ async function importZip(file, onProgress) {
   );
   if (!chapters.length) throw fail('book.json không có chương nào.');
 
+  // Chép từng file ra bộ nhớ rồi mới lưu, phòng khi trình duyệt (Safari trên iPhone) không lưu được mẩu cắt thẳng từ file đang chọn.
+  const copy = async (entry, type) => new Blob([await (await entry.blob()).arrayBuffer()], { type });
+  let done = 0;
   try {
     const audio = [...byName].filter(([name]) => mp3.test(name));
-    let done = 0;
     for (const [name, entry] of audio) {
-      const blob = await entry.blob('audio/mpeg');
+      const blob = await copy(entry, 'audio/mpeg');
       await write('files', (o) => o.put(blob, `${j.id}/${name}`));
       onProgress?.(++done, audio.length);
     }
     const old = await read('books', (o) => o.get(j.id));
     const oldDuration = new Map((old?.chapters ?? []).map((c) => [c.n, c.duration]));
-    const cover = byName.has('cover.jpg') ? await byName.get('cover.jpg').blob('image/jpeg') : (old?.cover ?? null);
+    const cover = byName.has('cover.jpg') ? await copy(byName.get('cover.jpg'), 'image/jpeg') : (old?.cover ?? null);
     const rec = {
       id: j.id,
       title: j.title,
@@ -220,7 +227,7 @@ async function importZip(file, onProgress) {
     await write('books', (o) => o.put(rec, j.id));
   } catch (e) {
     if (e?.name === 'QuotaExceededError') throw fail('Máy không còn đủ chỗ trống để lưu truyện này.');
-    throw fail('Không lưu được truyện vào máy. Thử lại, hoặc đóng gói lại file zip trên máy tính.');
+    throw fail(`Không lưu được truyện vào máy (${e?.name ?? 'lỗi'}, đã lưu ${done} file tiếng). Thử lại, hoặc đóng gói lại file zip trên máy tính.`);
   }
   navigator.storage?.persist?.().catch(() => {});
   return j.title ?? 'Truyện';
